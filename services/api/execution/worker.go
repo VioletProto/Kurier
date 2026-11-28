@@ -479,6 +479,14 @@ func (s *Service) finalize(ctx context.Context, expected, ticket row, evidence *
 	return nil
 }
 func (s *Service) Evidence(ctx context.Context, owner, project, execution string) ([]byte, error) {
+	return s.readEvidence(ctx, owner, project, execution, func() error {
+		return s.evidenceUnavailable(ctx, owner, project, execution)
+	})
+}
+
+// Owner reads may reconcile a damaged snapshot. MCP reports the same read
+// failure without changing retention or exposing any part of the capture.
+func (s *Service) readEvidence(ctx context.Context, owner, project, execution string, unavailable func() error) ([]byte, error) {
 	v, e := s.Detail(ctx, owner, project, execution)
 	if e != nil {
 		return nil, e
@@ -492,28 +500,28 @@ func (s *Service) Evidence(ctx context.Context, owner, project, execution string
 	}
 	out, e := s.Objects.GetObject(ctx, &s3.GetObjectInput{Bucket: &s.Bucket, Key: &manifest.ObjectKey})
 	if e != nil {
-		return nil, s.evidenceUnavailable(ctx, owner, project, execution)
+		return nil, unavailable()
 	}
 	defer out.Body.Close()
 	raw, e := io.ReadAll(io.LimitReader(out.Body, EvidenceLimit+1))
 	if e != nil {
-		return nil, s.evidenceUnavailable(ctx, owner, project, execution)
+		return nil, unavailable()
 	}
 	hash := sha256.Sum256(raw)
 	if int64(len(raw)) != manifest.Bytes || hex.EncodeToString(hash[:]) != manifest.Checksum {
-		return nil, s.evidenceUnavailable(ctx, owner, project, execution)
+		return nil, unavailable()
 	}
 	var stored Evidence
 	if StrictJSON(raw, &stored) != nil {
-		return nil, s.evidenceUnavailable(ctx, owner, project, execution)
+		return nil, unavailable()
 	}
 	anchor, err := s.get(ctx, s.Table, "P#"+project, "EXEC#"+execution)
 	if err != nil || s.workflowEvidence(ctx, anchor, &stored, false) != nil {
-		return nil, s.evidenceUnavailable(ctx, owner, project, execution)
+		return nil, unavailable()
 	}
 	api, e := json.Marshal(map[string]any{"data": map[string]any{"evidence": json.RawMessage(raw)}})
 	if e != nil || len(api) > EvidenceLimit {
-		return nil, s.evidenceUnavailable(ctx, owner, project, execution)
+		return nil, unavailable()
 	}
 	if _, e = s.Detail(ctx, owner, project, execution); e != nil {
 		return nil, e

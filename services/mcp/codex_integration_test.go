@@ -10,6 +10,7 @@ import (
 	"encoding/pem"
 	runner "github.com/VioletProto/Kurier/services/request-runtime"
 	wire "github.com/VioletProto/Kurier/services/request-runtime/mcpwire"
+	"github.com/VioletProto/Kurier/services/request-runtime/openapi"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 	"io"
 	"net/http"
@@ -97,6 +98,11 @@ func TestInstalledCodexMCPIntegration(t *testing.T) {
 			d.Items = append(d.Items, rawJSON(ex))
 		case "get_execution":
 			d.Execution = &ex
+		case wire.ContractResultTool:
+			d.ContractResult = &wire.ContractResult{
+				SemanticsVersion: 1, ProjectID: project, ExecutionID: execution, State: "failed", StoredStatus: "failed",
+				Checks: []openapi.Check{{Kind: "status", Status: "passed"}, {Kind: "headers", Status: "passed"}, {Kind: "body", Status: "failed", Code: "missing_required_property"}},
+			}
 		case "list_workflow_runs":
 			d.Items = append(d.Items, rawJSON(run))
 		case "get_workflow_run":
@@ -217,8 +223,8 @@ func TestInstalledCodexMCPIntegration(t *testing.T) {
 			Tools map[string]json.RawMessage `json:"tools"`
 		} `json:"data"`
 	}
-	if json.Unmarshal(inventory, &status) != nil || len(status.Data) != 1 || len(status.Data[0].Tools) != 7 {
-		t.Fatal("installed Codex did not discover seven tools")
+	if json.Unmarshal(inventory, &status) != nil || len(status.Data) != 1 || len(status.Data[0].Tools) != 8 || status.Data[0].Tools[wire.ContractResultTool] == nil {
+		t.Fatal("installed Codex did not discover all eight tools")
 	}
 	toolCall := func(name string, args map[string]any) wire.Envelope {
 		t.Helper()
@@ -252,13 +258,17 @@ func TestInstalledCodexMCPIntegration(t *testing.T) {
 			args["projectId"] = project
 		}
 		switch name {
-		case "get_execution", "get_execution_evidence":
+		case "get_execution", "get_execution_evidence", wire.ContractResultTool:
 			args["executionId"] = execution
 		case "get_workflow_run":
 			args["workflowRunId"] = runID
 		}
-		if env := toolCall(name, args); env.Error != nil {
+		env := toolCall(name, args)
+		if env.Error != nil {
 			t.Fatal("installed client read failed", name, env.Error.Code)
+		}
+		if name == wire.ContractResultTool && env.Data.ContractResult.Checks[2].Code != "missing_required_property" {
+			t.Fatal("installed client missed the stored contract violation")
 		}
 	}
 	if env := toolCall("get_execution_evidence", map[string]any{"projectId": project, "executionId": execution, "view": "complete"}); env.Error != nil {
@@ -294,7 +304,7 @@ func TestInstalledCodexMCPIntegration(t *testing.T) {
 	if strings.Contains(freshDiagnostics.String(), token) {
 		t.Fatal("credential leaked in restart diagnostics")
 	}
-	t.Log("PASS: installed Codex0.162.1, official SDK1.8.0, protocol2025-11-25; seven-tool discovery/calls, summary/complete/size/scope/revocation against TLS fixture; no model turn/AWS invocation")
+	t.Log("Installed Codex discovered and called all eight tools against the TLS fixture, including a stored contract violation.")
 }
 func quoteTOML(v string) string     { b, _ := json.Marshal(v); return string(b) }
 func rawJSON(v any) json.RawMessage { b, _ := json.Marshal(v); return b }

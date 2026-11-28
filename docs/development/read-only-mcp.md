@@ -8,6 +8,20 @@ approved the scoped development deployment and guarded activation including
 [deployed validation record](../architecture/read-only-mcp-validation.md). There is no new
 hosted frontend or remote HTTP MCP server in this slice.
 
+## Read stored OpenAPI validation results
+
+With bridge v1.1.0, ask Codex to call `get_execution_contract_result` with the
+project ID and execution ID from a completed run. For example, ask “Did this
+response satisfy its OpenAPI contract? Show the stored checks and explain any
+failure codes.” The command reads the same frozen result after the saved
+request or its OpenAPI operation changes.
+
+A failed header check can report `missing_required_header`. The result identifies
+the check and reason while keeping header names and values private. A cloud request executed without an OpenAPI contract returns `not_run`. See the [accepted interface](../architecture/read-only-mcp-contract.md#accepted-stored-openapi-result-tool--november-28-2026)
+for all five states. Existing v1.0.0 registrations continue to serve their
+seven tools. Use the current Settings instructions to upgrade the bridge.
+See the [W8 release record](mcp-stored-contract-results.md) for verification.
+
 ## Implemented behavior
 
 `services/mcp` is a foreground Go stdio executable using the official
@@ -17,9 +31,9 @@ installed **codex-cli 0.162.1** negotiated working connections. Supporting newer
 protocol revisions requires another explicit compatibility test; the current
 specification's modern transport is not implicitly enabled.
 
-Seven static read tools: `list_projects`, `list_saved_requests`,
+Bridge v1.1.0 advertises eight static read tools, `list_projects`, `list_saved_requests`,
 `list_executions`, `get_execution`, `list_workflow_runs`, `get_workflow_run`,
-`get_execution_evidence`. Their strict input schemas and per-tool output schemas
+`get_execution_evidence` and `get_execution_contract_result`. Their strict input schemas and per-tool output schemas
 are returned through discovery; runtime decoding also rejects unknown fields.
 Catalog/status projections omit request configuration and secret descriptors.
 There are no execution/rerun, workflow-edit, pin/unpin, project mutation,
@@ -173,7 +187,7 @@ These are separate setup steps; only the final `serve` process is launched by Co
    codex
    ```
 
-   Use `/mcp` in the TUI to inspect Kurier and its seven tools. Codex itself
+   Use `/mcp` in the TUI to inspect Kurier. Bridge v1.1.0 advertises eight tools. Codex itself
    launches `kurier-mcp serve --credential-file ...` and owns its stdio pipes.
    **Do not separately launch `serve` in another terminal**; that process would
    not attach to Codex. Terminal A can remain running for credential management.

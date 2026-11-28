@@ -15,7 +15,9 @@ const InputLimit = 16 * 1024
 const OutputLimit = 256 * 1024
 const CaptureLimit = 96 * 1024
 
-var Names = []string{"list_projects", "list_saved_requests", "list_executions", "get_execution", "list_workflow_runs", "get_workflow_run", "get_execution_evidence"}
+const ContractResultTool = "get_execution_contract_result"
+
+var Names = []string{"list_projects", "list_saved_requests", "list_executions", "get_execution", "list_workflow_runs", "get_workflow_run", "get_execution_evidence", ContractResultTool}
 var uuid = regexp.MustCompile(`^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$`)
 
 func ValidID(s string) bool { return uuid.MatchString(s) }
@@ -45,7 +47,7 @@ func fields(tool string) (required, optional []string) {
 		return []string{"projectId"}, []string{"limit", "cursor"}
 	case "list_executions":
 		return []string{"projectId"}, []string{"limit", "cursor", "requestId", "status"}
-	case "get_execution":
+	case "get_execution", ContractResultTool:
 		return []string{"projectId", "executionId"}, nil
 	case "list_workflow_runs":
 		return []string{"projectId"}, []string{"limit", "cursor", "workflowId", "state"}
@@ -154,13 +156,14 @@ type Envelope struct {
 	Error *Error `json:"error,omitempty"`
 }
 type Data struct {
-	SchemaVersion int               `json:"schemaVersion"`
-	ServerTime    string            `json:"serverTime"`
-	Items         []json.RawMessage `json:"items"`
-	NextCursor    *string           `json:"nextCursor"`
-	Execution     *Execution        `json:"execution,omitempty"`
-	Run           *Run              `json:"run,omitempty"`
-	Evidence      *Evidence         `json:"evidence,omitempty"`
+	SchemaVersion  int               `json:"schemaVersion"`
+	ServerTime     string            `json:"serverTime"`
+	Items          []json.RawMessage `json:"items"`
+	NextCursor     *string           `json:"nextCursor"`
+	Execution      *Execution        `json:"execution,omitempty"`
+	Run            *Run              `json:"run,omitempty"`
+	Evidence       *Evidence         `json:"evidence,omitempty"`
+	ContractResult *ContractResult   `json:"contractResult,omitempty"`
 }
 type Project struct {
 	ProjectID string `json:"projectId"`
@@ -284,6 +287,9 @@ func Decode(tool string, raw []byte) (Envelope, error) {
 	}
 	bad := errors.New("service_unavailable")
 	d := env.Data
+	if (d.ContractResult != nil) != (tool == ContractResultTool) {
+		return env, bad
+	}
 	if strings.HasPrefix(tool, "list_") {
 		if d.Items == nil || d.Execution != nil || d.Run != nil || d.Evidence != nil {
 			return env, bad
@@ -293,6 +299,10 @@ func Decode(tool string, raw []byte) (Envelope, error) {
 			return env, bad
 		}
 		switch tool {
+		case ContractResultTool:
+			if d.Execution != nil || d.Run != nil || d.Evidence != nil || d.Items == nil {
+				return env, bad
+			}
 		case "get_execution":
 			if d.Execution == nil || d.Run != nil || d.Evidence != nil {
 				return env, bad

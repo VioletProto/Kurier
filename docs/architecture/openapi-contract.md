@@ -140,4 +140,4 @@ Local admission with a contract association rejects before dispatch. Owners may
 detach the association to use the generated ordinary request locally; sanitized
 local results are never presented as raw-response contract validation. The seven
 existing MCP tools retain their explicit legacy capture projection with contract
-fields omitted. MCP contract-result exposure remains a separate milestone.
+fields omitted. The [accepted W8 tool](read-only-mcp-contract.md#accepted-stored-openapi-result-tool--november-28-2026) specifies the separate MCP projection for stored contract results.

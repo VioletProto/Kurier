@@ -487,7 +487,8 @@ async function main() {
       threadId,
       serverName: "kurier",
     });
-    assert.equal(Object.keys(status.data[0].tools).length, 7);
+    assert.equal(Object.keys(status.data[0].tools).length, 8);
+    assert.ok(status.data[0].tools.get_execution_contract_result);
     const tool = async (name, args = {}) => {
       await sleep(1100);
       const r = await rpc("mcpServer/tool/call", {

@@ -200,6 +200,8 @@ retain the original preview and review boundaries.
 
 ## Accepted read-only MCP continuation
 
+The [accepted stored OpenAPI result tool](read-only-mcp-contract.md#accepted-stored-openapi-result-tool--november-28-2026) adds execution-level contract checks to the MCP catalog.
+
 Davian accepted [the read-only MCP contract](read-only-mcp-contract.md) at
 `2d8d43c`, including initial evidence limits and local-storage tradeoffs.
 Scoped foreground Go stdio, separate browser-managed scoped credentials,

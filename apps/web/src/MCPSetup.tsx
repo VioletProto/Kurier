@@ -1,9 +1,9 @@
 import { useState } from "react";
 import { apiOrigin } from "./api";
 
-const release = "https://github.com/VioletProto/Kurier/releases/tag/mcp-v1.0.0";
-const metadata =
-  "https://api.github.com/repos/VioletProto/Kurier/releases/tags/mcp-v1.0.0";
+const version = "mcp-v1.1.0";
+const release = `https://github.com/VioletProto/Kurier/releases/tag/${version}`;
+const metadata = `https://api.github.com/repos/VioletProto/Kurier/releases/tags/${version}`;
 
 function setupCommand(windows: boolean) {
   const asset = windows ? "kurier-mcp-windows-x64.exe" : "kurier-mcp-linux-x64";
@@ -12,7 +12,7 @@ function setupCommand(windows: boolean) {
     return `& {
   $ErrorActionPreference = 'Stop'
   if ([Runtime.InteropServices.RuntimeInformation]::OSArchitecture -ne 'X64' -or $env:OS -ne 'Windows_NT') { throw 'Open PowerShell on a Windows x64 host.' }
-  $dir = Join-Path $env:LOCALAPPDATA 'Kurier/mcp-v1.0.0'
+  $dir = Join-Path $env:LOCALAPPDATA 'Kurier/${version}'
   New-Item -ItemType Directory -Force $dir | Out-Null
   $exe = Join-Path $dir 'kurier-mcp.exe'
   $expected = ((Invoke-RestMethod '${metadata}').assets | Where-Object name -eq '${asset}').digest
@@ -27,7 +27,7 @@ function setupCommand(windows: boolean) {
   return `(
   set -eu
   [ "$(uname -s)/$(uname -m)" = Linux/x86_64 ] || { echo 'Open a Linux x64 terminal.'; exit 1; }
-  dir="$HOME/.local/share/kurier/mcp-v1.0.0"
+  dir="$HOME/.local/share/kurier/${version}"
   mkdir -p -m 700 "$dir"
   tmp=$(mktemp "$dir/download.XXXXXXXX")
   trap 'rm -f "$tmp"' EXIT
@@ -67,6 +67,15 @@ export function MCPSetup() {
       </label>
       {apiOrigin.startsWith("https://") ? (
         <>
+          <details>
+            <summary>Upgrade an existing bridge</summary>
+            <p>
+              Check its path with <code>codex mcp get kurier</code>. If it
+              points to your previous Kurier bridge, run{" "}
+              <code>codex mcp remove kurier</code>, then use the setup command
+              below. Setup checks your existing credential.
+            </p>
+          </details>
           <p>
             Run this command to download and verify the{" "}
             <a href={release}>Kurier bridge</a> in your user account. Leave the
