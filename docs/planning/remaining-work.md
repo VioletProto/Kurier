@@ -1,5 +1,11 @@
 # Remaining-work plan
 
+## November 28 stored contract results
+
+W8 adds read-only retrieval of stored OpenAPI results for an execution. The
+[release record](../development/mcp-stored-contract-results.md) records verification
+and the bridge version. The older milestones below retain their snapshot dates.
+
 ## November 11 backlog continuation
 
 Environments and OpenAPI are deployed with recorded hosted checks. The October

@@ -20,6 +20,7 @@ A failed header check can report `missing_required_header`. The result identifie
 the check and reason while keeping header names and values private. A cloud request executed without an OpenAPI contract returns `not_run`. See the [accepted interface](../architecture/read-only-mcp-contract.md#accepted-stored-openapi-result-tool--november-28-2026)
 for all five states. Existing v1.0.0 registrations continue to serve their
 seven tools. Use the current Settings instructions to upgrade the bridge.
+See the [W8 release record](mcp-stored-contract-results.md) for verification.
 
 ## Implemented behavior
 
