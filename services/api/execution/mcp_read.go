@@ -12,6 +12,7 @@ import (
 	"fmt"
 	runner "github.com/VioletProto/Kurier/services/request-runtime"
 	wire "github.com/VioletProto/Kurier/services/request-runtime/mcpwire"
+	contract "github.com/VioletProto/Kurier/services/request-runtime/openapi"
 	"github.com/aws/aws-sdk-go-v2/aws"
 	"github.com/aws/aws-sdk-go-v2/feature/dynamodb/attributevalue"
 	"github.com/aws/aws-sdk-go-v2/service/dynamodb"
@@ -341,7 +342,7 @@ func (s *Service) mcpData(ctx context.Context, c row, tool string, in wire.Input
 		v := mcpRun(in.ProjectID, r, true)
 		out.Run = &v
 		return out, nil
-	case "get_execution_evidence":
+	case "get_execution_evidence", "get_execution_contract_result":
 		before, e := s.Detail(ctx, c.OwnerID, in.ProjectID, in.ExecutionID)
 		if e != nil {
 			return nil, e
@@ -352,7 +353,9 @@ func (s *Service) mcpData(ctx context.Context, c row, tool string, in wire.Input
 		if before.Retention.EvidenceAvailability != "available" {
 			return nil, failure(503, "evidence_unavailable")
 		}
-		raw, e := s.Evidence(ctx, c.OwnerID, in.ProjectID, in.ExecutionID)
+		raw, e := s.readEvidence(ctx, c.OwnerID, in.ProjectID, in.ExecutionID, func() error {
+			return failure(503, "evidence_unavailable")
+		})
 		if e != nil {
 			return nil, e
 		}
@@ -374,6 +377,22 @@ func (s *Service) mcpData(ctx context.Context, c row, tool string, in wire.Input
 		}
 		if v.Retention == nil || v.Retention.EvidenceAvailability != "available" {
 			return nil, failure(503, "evidence_unavailable")
+		}
+
+		if tool == "get_execution_contract_result" {
+			if capture.Target != v.Target {
+				return nil, failure(503, "evidence_unavailable")
+			}
+			var storedResult *contract.Result
+			if capture.Contract != nil {
+				storedResult = &capture.Contract.Result
+			}
+			result, err := wire.NewContractResult(in.ProjectID, in.ExecutionID, capture.Target, storedResult)
+			if err != nil {
+				return nil, failure(503, "evidence_unavailable")
+			}
+			out.ContractResult = &result
+			return out, nil
 		}
 		delivery := &wire.Evidence{View: in.View, Retention: mcpRetention(v.Retention), OmittedFields: []string{}}
 		out.Evidence = delivery

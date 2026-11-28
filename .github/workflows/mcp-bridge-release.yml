@@ -1,9 +1,14 @@
 name: MCP bridge release
 
 on:
+  pull_request:
+    paths:
+      - "services/mcp/**"
+      - "services/request-runtime/**"
+      - ".github/workflows/mcp-bridge-release.yml"
   push:
     branches: [spike/guided-mcp-setup]
-    tags: [mcp-v1.0.0]
+    tags: [mcp-v1.1.0]
     paths:
       - "services/mcp/**"
       - "services/request-runtime/**"
@@ -49,7 +54,7 @@ jobs:
           name: ${{ matrix.asset }}
           path: services/mcp/${{ matrix.asset }}
   publish:
-    if: github.ref == 'refs/tags/mcp-v1.0.0'
+    if: github.ref == 'refs/tags/mcp-v1.1.0'
     needs: build
     runs-on: ubuntu-latest
     permissions:
@@ -62,4 +67,4 @@ jobs:
       - name: Publish verified platform builds
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create "$GITHUB_REF_NAME" artifacts/* --verify-tag --repo "$GITHUB_REPOSITORY" --title "Kurier MCP bridge v1.0.0" --notes "Linux x64 and Windows x64. Use Kurier Settings to verify and pair your download."
+        run: gh release create "$GITHUB_REF_NAME" artifacts/* --verify-tag --repo "$GITHUB_REPOSITORY" --title "Kurier MCP bridge v1.1.0" --notes "Adds read-only access to stored OpenAPI validation results. Linux x64 and Windows x64. Use Kurier Settings to verify and pair your download."

@@ -57,14 +57,14 @@ func invokeMCP(t *testing.T, f *protocolFixture, token, tool string, in any) wir
 	}
 	return env
 }
-func TestIntegrationMCPSevenToolsAndContainment(t *testing.T) {
+func TestIntegrationMCPToolsAndContainment(t *testing.T) {
 	f, p := newMCPFixture(t)
 	ctx := context.Background()
 	v, msg := f.admit(t, id())
 	if e := f.s.Process(ctx, msg); e != nil {
 		t.Fatal(e)
 	}
-	for _, tool := range []string{"list_projects", "list_saved_requests", "list_executions", "get_execution", "get_execution_evidence"} {
+	for _, tool := range []string{"list_projects", "list_saved_requests", "list_executions", "get_execution", "get_execution_evidence", "get_execution_contract_result"} {
 		in := map[string]any{}
 		if tool != "list_projects" {
 			in["projectId"] = f.project
@@ -78,6 +78,9 @@ func TestIntegrationMCPSevenToolsAndContainment(t *testing.T) {
 		env := invokeMCP(t, f, *p.Token, tool, in)
 		if env.Error != nil {
 			t.Fatal("expected successful read", tool, env.Error.Code)
+		}
+		if tool == "get_execution_contract_result" && (env.Data.ContractResult.State != "not_run" || env.Data.ContractResult.StoredStatus != "" || env.Data.ContractResult.Checks != nil) {
+			t.Fatal("unconfigured capture represented as evaluated")
 		}
 		raw := string(mcpRaw(env))
 		for _, bad := range []string{"configuration", "secretRef", "objectKey", "checksum", "ciphertext", "wrappedKey", "localAgentId", "fixture-key"} {
@@ -188,6 +191,11 @@ func TestIntegrationMCPIssuanceRevocationAndGeneration(t *testing.T) {
 	}
 }
 func TestIntegrationMCPReadAuditRaces(t *testing.T) {
+	for _, tool := range []string{"get_execution_evidence", "get_execution_contract_result"} {
+		t.Run(tool, func(t *testing.T) { checkMCPReadAuditRaces(t, tool) })
+	}
+}
+func checkMCPReadAuditRaces(t *testing.T, tool string) {
 	for _, change := range []string{"revoke", "project_delete", "disable", "unpin_expired", "audit_failure"} {
 		t.Run(change, func(t *testing.T) {
 			f, p := newMCPFixture(t)
@@ -241,8 +249,12 @@ func TestIntegrationMCPReadAuditRaces(t *testing.T) {
 				})
 				return nil
 			}
-			raw := mcpRaw(map[string]any{"projectId": f.project, "executionId": v.ExecutionID, "view": "complete"})
-			env, _, e := f.s.MCPInvoke(ctx, *p.Token, "get_execution_evidence", raw)
+			input := map[string]any{"projectId": f.project, "executionId": v.ExecutionID}
+			if tool == "get_execution_evidence" {
+				input["view"] = "complete"
+			}
+			raw := mcpRaw(input)
+			env, _, e := f.s.MCPInvoke(ctx, *p.Token, tool, raw)
 			if e == nil && env.Error == nil {
 				t.Fatal("race released data")
 			}
@@ -322,6 +334,10 @@ func TestIntegrationMCPSizeCursorRateAndNoResurrection(t *testing.T) {
 	summary := invokeMCP(t, f, *p.Token, "get_execution_evidence", map[string]any{"projectId": f.project, "executionId": v.ExecutionID})
 	if summary.Error != nil || summary.Data.Evidence.Complete || summary.Data.Evidence.OmissionReason == nil || strings.Contains(string(mcpRaw(summary)), "response-credential-canary") {
 		t.Fatal("summary mislabeled or unsafe")
+	}
+	projection := invokeMCP(t, f, *p.Token, "get_execution_contract_result", map[string]any{"projectId": f.project, "executionId": v.ExecutionID})
+	if projection.Error != nil || projection.Data.ContractResult.State != "not_run" || len(mcpRaw(projection)) > 1024 {
+		t.Fatal("bounded contract result unavailable for oversized capture")
 	}
 	before, _ := f.s.Evidence(ctx, f.owner, f.project, v.ExecutionID)
 	f.now = f.now.Add(11 * time.Second)
@@ -453,5 +469,101 @@ func TestIntegrationMCPScopeCleanupPreservesReplacementAndUnknownRecords(t *test
 	read, e := f.db.Client.GetItem(ctx, &dynamodb.GetItemInput{TableName: &f.s.Table, Key: keys("U#"+f.owner, "MCPCRED#"+replacement.Credential.TokenID), ConsistentRead: aws.Bool(true)})
 	if e != nil || read.Item["futureField"] == nil {
 		t.Fatal("unknown field lost")
+	}
+}
+
+func TestIntegrationMCPContractResultReadOnlyIntegrityAndScope(t *testing.T) {
+	f := scopesFixture(t)
+	ctx := context.Background()
+	pair, _, e := f.s.CreateMCPConnection(ctx, f.owner, id(), MCPScope{Mode: "all_owned_projects"})
+	if e != nil {
+		t.Fatal(e)
+	}
+	v, msg := f.admit(t, id())
+	read := func() *wire.Error {
+		t.Helper()
+		env := invokeMCP(t, f, *pair.Token, "get_execution_contract_result", map[string]any{"projectId": f.project, "executionId": v.ExecutionID})
+		if env.Error != nil && env.Data != nil {
+			t.Fatal("error disclosed data")
+		}
+		return env.Error
+	}
+	if err := read(); err == nil || err.Code != "conflict" {
+		t.Fatal("unpublished evidence disclosed")
+	}
+	if e = f.s.Process(ctx, msg); e != nil {
+		t.Fatal(e)
+	}
+	if err := read(); err != nil {
+		t.Fatal("automatic scope read failed", err.Code)
+	}
+	project, e := f.s.project(ctx, f.owner, f.project)
+	if e != nil {
+		t.Fatal(e)
+	}
+	project.OwnerID = id()
+	project.Version++
+	f.write(t, f.s.Table, project)
+	if err := read(); err == nil || err.Code != "not_found" {
+		t.Fatal("foreign project disclosed")
+	}
+	project.OwnerID = f.owner
+	project.Version++
+	f.write(t, f.s.Table, project)
+	other := project
+	other.ProjectID = id()
+	other.PK = "P#" + other.ProjectID
+	f.write(t, f.s.Table, other)
+	if _, e = f.s.UpdateMCPScope(ctx, f.owner, pair.Connection.TokenID, 0, MCPScope{Mode: "selected_projects", ProjectIDs: []string{other.ProjectID}}); e != nil {
+		t.Fatal(e)
+	}
+	if err := read(); err == nil || err.Code != "not_found" {
+		t.Fatal("removed project disclosed")
+	}
+	if _, e = f.s.UpdateMCPScope(ctx, f.owner, pair.Connection.TokenID, 1, MCPScope{Mode: "selected_projects", ProjectIDs: []string{f.project}}); e != nil {
+		t.Fatal(e)
+	}
+	snap, e := f.s.get(ctx, f.s.Table, project.PK, "EXEC#"+v.ExecutionID+"#SNAP")
+	if e != nil {
+		t.Fatal(e)
+	}
+	f.objects.mu.Lock()
+	delete(f.objects.data, snap.ObjectKey)
+	f.objects.mu.Unlock()
+	if err := read(); err == nil || err.Code != "evidence_unavailable" {
+		t.Fatal("damaged capture accepted")
+	}
+	ret, e := f.s.get(ctx, f.s.Table, project.PK, "EXEC#"+v.ExecutionID+"#RET")
+	if e != nil || ret.EvidenceAvailability != "available" {
+		t.Fatal("MCP read changed retention on object failure")
+	}
+	if f.calls.Load() != 1 {
+		t.Fatal("read replayed target")
+	}
+}
+
+func TestIntegrationMCPContractResultLocalExecutionIsUnsupported(t *testing.T) {
+	f := newLocalFixture(t)
+	ctx := context.Background()
+	v, job := f.submit(t)
+	if _, err := f.s.UploadAgentResult(ctx, f.token, f.project, job, resultFor(t, f.grant(t))); err != nil {
+		t.Fatal(err)
+	}
+	stage, err := f.s.stage(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	stage.SavedRequestsSchemaVersion = 7
+	stage.SequentialWorkflowsSchemaVersion = 1
+	stage.MCPReadOnlySchemaVersion = 1
+	stage.Version++
+	f.write(t, f.s.Table, stage)
+	pair, _, err := f.s.CreateMCP(ctx, f.owner, id(), MCPPair{ProjectIDs: []string{f.project}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	env := invokeMCP(t, f.protocolFixture, *pair.Token, "get_execution_contract_result", map[string]any{"projectId": f.project, "executionId": v.ExecutionID})
+	if env.Error != nil || env.Data.ContractResult.State != "unsupported" || env.Data.ContractResult.Checks != nil || f.calls.Load() != 1 {
+		t.Fatal("local contract coverage misrepresented")
 	}
 }

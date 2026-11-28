@@ -1,5 +1,29 @@
 # Read-only MCP slice: proposed review packet
 
+## Accepted stored OpenAPI result tool — November 28, 2026
+
+Davian approved `get_execution_contract_result({projectId,executionId})` for
+[W8](https://trello.com/c/jQR3w1Zt). Both UUIDs are required. The tool reads the
+published immutable execution evidence through the scoped, audited read path.
+It uses the existing MCP envelope and response budget. One execution produces
+one result with at most three checks, so there is no cursor or truncation.
+
+`data.contractResult` contains `projectId`, `executionId`, `semanticsVersion: 1`
+and `state`. For evidence containing a version-1 OpenAPI result it also contains
+`storedStatus` and the three ordered `checks` (status, headers, body). Each check
+has a kind, status and, where applicable, a fixed diagnostic code from the
+[OpenAPI contract](openapi-contract.md). A failed check yields `failed`. In the absence of a failure,
+an unevaluated check yields `unavailable`. Three passed checks yield `passed`.
+A stored overall failure can accompany `unavailable` when the executor failed
+closed. Earlier cloud evidence without a contract yields `not_run`, and local
+evidence yields `unsupported`. Both omit `storedStatus` and `checks`.
+
+Credential, scope, ownership, audit, expiry, deletion, pending publication and
+unreadable evidence keep their existing error handling. Reads never fetch a
+schema or rerun validation. The output allowlist excludes values, header names,
+paths, snippets, operation names and arbitrary messages. The seven earlier tools
+keep their existing request and response schemas.
+
 ## Requested connection and scope continuation — 2026-11-11
 
 Davian requested one MCP connection with a user choice of manual project

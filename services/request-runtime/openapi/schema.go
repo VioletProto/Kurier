@@ -303,7 +303,9 @@ func ValidResult(r Result) bool {
 			if overall != "failed" {
 				overall = "not_evaluated"
 			}
-			if !strings.Contains("|sensitive_response|not_dispatched|evaluation_unavailable|body_unavailable|", "|"+c.Code+"|") {
+			switch c.Code {
+			case "sensitive_response", "not_dispatched", "evaluation_unavailable", "body_unavailable":
+			default:
 				return false
 			}
 		default:

@@ -40,7 +40,16 @@ func fixtureBridge(t *testing.T) (*bridge, *atomic.Bool) {
 		}
 		now := time.Now().UTC()
 		w.Header().Set("X-Kurier-Release-Until", now.Add(5*time.Second).Format(time.RFC3339Nano))
-		_ = json.NewEncoder(w).Encode(wire.Envelope{Data: &wire.Data{SchemaVersion: 1, ServerTime: now.Format(time.RFC3339Nano), Items: []json.RawMessage{}}})
+		data := &wire.Data{SchemaVersion: 1, ServerTime: now.Format(time.RFC3339Nano), Items: []json.RawMessage{}}
+		if in.Tool == wire.ContractResultTool {
+			args, err := wire.Parse(in.Tool, in.Input)
+			if err != nil {
+				t.Error("invalid contract result locators")
+				return
+			}
+			data.ContractResult = &wire.ContractResult{ProjectID: args.ProjectID, ExecutionID: args.ExecutionID, SemanticsVersion: 1, State: "not_run"}
+		}
+		_ = json.NewEncoder(w).Encode(wire.Envelope{Data: data})
 	}))
 	t.Cleanup(srv.Close)
 	b, e := newBridge(storedCredential{APIOrigin: srv.URL, Token: strings.Repeat("a", 43)})
@@ -77,13 +86,23 @@ func TestOfficialSDKProtocolAndRevocation(t *testing.T) {
 		t.Fatal("unexpected protocol revision")
 	}
 	tools, e := session.ListTools(ctx, nil)
-	if e != nil || len(tools.Tools) != 7 {
+	if e != nil || len(tools.Tools) != 8 {
 		t.Fatal("tool discovery failed")
 	}
 	for _, tool := range tools.Tools {
 		if tool.OutputSchema == nil || !tool.Annotations.ReadOnlyHint {
 			t.Fatal("missing schema or read-only declaration")
 		}
+	}
+	locators := map[string]any{"projectId": "10000000-0000-4000-8000-000000000001", "executionId": "10000000-0000-4000-8000-000000000002"}
+	contract, e := session.CallTool(ctx, &mcp.CallToolParams{Name: wire.ContractResultTool, Arguments: locators})
+	if e != nil || contract.IsError {
+		t.Fatal("SDK could not read a stored contract result", e)
+	}
+	structured, e := json.Marshal(contract.StructuredContent)
+	env, decodeErr := wire.Decode(wire.ContractResultTool, structured)
+	if e != nil || decodeErr != nil || env.Data == nil || env.Data.ContractResult.State != "not_run" {
+		t.Fatal("unexpected contract result from SDK")
 	}
 	r, e := session.CallTool(ctx, &mcp.CallToolParams{Name: "list_projects", Arguments: map[string]any{}})
 	if e != nil || r.IsError {

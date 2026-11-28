@@ -36,7 +36,8 @@ func newBridge(c storedCredential) (*bridge, error) {
 }
 func (b *bridge) invoke(ctx context.Context, tool string, input json.RawMessage) (wire.Envelope, time.Time, error) {
 	bad := errors.New("service_unavailable")
-	if _, e := wire.Parse(tool, input); e != nil {
+	args, e := wire.Parse(tool, input)
+	if e != nil {
 		return wire.Envelope{}, time.Time{}, errors.New("invalid_request")
 	}
 	raw, e := json.Marshal(wire.Invocation{Tool: tool, Input: input})
@@ -70,6 +71,9 @@ func (b *bridge) invoke(ctx context.Context, tool string, input json.RawMessage)
 		return safeError(env.Error.Code), time.Time{}, nil
 	}
 	if resp.StatusCode != 200 {
+		return wire.Envelope{}, time.Time{}, bad
+	}
+	if result := env.Data.ContractResult; result != nil && (result.ProjectID != args.ProjectID || result.ExecutionID != args.ExecutionID) {
 		return wire.Envelope{}, time.Time{}, bad
 	}
 	server, e := time.Parse(time.RFC3339Nano, env.Data.ServerTime)

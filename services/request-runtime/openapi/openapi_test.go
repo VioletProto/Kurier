@@ -346,3 +346,18 @@ func TestPartialCompletionCannotHideUnsafeSuppliedChoices(t *testing.T) {
 		}
 	}
 }
+
+func TestStoredContractCheckRequiresExactUnavailableCode(t *testing.T) {
+	result := Result{SemanticsVersion: 1, Status: "not_evaluated", Checks: []Check{
+		{Kind: "status", Status: "not_evaluated", Code: "not_dispatched"},
+		{Kind: "headers", Status: "not_evaluated", Code: "not_dispatched"},
+		{Kind: "body", Status: "not_evaluated", Code: "not_dispatched"},
+	}}
+	if !ValidResult(result) {
+		t.Fatal("valid unavailable code rejected")
+	}
+	result.Checks[0].Code = "not_dispatched|evaluation_unavailable"
+	if ValidResult(result) {
+		t.Fatal("compound diagnostic code accepted")
+	}
+}
