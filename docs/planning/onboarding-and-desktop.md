@@ -117,6 +117,16 @@ with installed agents. Preserve distinct agent authority, explicit destination
 scope and uncertain-send settlement. Verify clean/existing installs, rejected
 permission, interrupted/offline setup, pairing and revoke/uninstall behavior.
 
+The [December 1 design packet](../spikes/local-agent-install-and-pairing.md)
+proposes a standalone signed Windows 11 x64 package and an app-initiated
+system-browser handoff. It specifies the native and browser consent steps,
+single-use enrollment, API compatibility, package and credential lifecycle
+and a 32–48 active-hour delivery estimate. Guided implementation and release
+await design acceptance, a trusted signing identity and runtime verification
+on Windows. The [platform follow-up](https://trello.com/c/YOmvRS2J) tracks
+runtime support. The desktop spike can use the independent package as its
+comparison baseline.
+
 ## Desktop and distribution feasibility
 
 Assess an installable web app and a desktop wrapper using the existing React

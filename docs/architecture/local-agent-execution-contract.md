@@ -19,6 +19,12 @@ credential storage, updates/uninstall and compatibility before the
 desktop integration. The foreground/manual pairing flow below is the current
 baseline.
 
+The [December 1 design packet](../spikes/local-agent-install-and-pairing.md)
+proposes adding single-use guided enrollment for a signed standalone Windows
+agent. It specifies the new browser approval and native claim routes while
+retaining current agent credential and dispatch semantics. The amendment is
+proposed. The accepted execution and manual pairing behavior continues to apply.
+
 Status: **Accepted by Davian**, 2026-10-13, at `585d5b3`. Scoped implementation,
 API-contract synchronization and local/race/protocol/browser validation are
 authorized. Davian subsequently approved scoped development deployment and
